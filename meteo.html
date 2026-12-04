@@ -1,0 +1,717 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Heure et météo · Mons (APJA)</title>
+<style>
+  /* Charte APJA : blanc #FFFFFF, cyan #00BCDB pour les surfaces, #00748A pour le texte coloré, #1F3340 pour le texte courant.
+     Seconde couleur d'accent : ambre #F2A900 pour les surfaces, #7A5200 pour le texte coloré. */
+  :root {
+    --cyan: #00bcdb;
+    --cyan-texte: #00748a;
+    --nuit: #1f3340;
+    --pale: #f2fcfe;
+    --pale2: #d4f4fa;
+    --filet: #d8e8ec;
+    --rouge: #b3261e;
+    --ambre: #f2a900;
+    --ambre-texte: #7a5200;
+    --ambre-pale: #fff6dd;
+    --ambre-pale2: #ffe9b0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #fff; overflow: hidden; }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--nuit);
+    font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+
+  /* Scène 16:9 : toutes les tailles sont en "em" = 1 % de la largeur de la scène */
+  #scene {
+    --w: min(100vw, 177.78vh);
+    width: var(--w);
+    height: calc(var(--w) * 9 / 16);
+    font-size: calc(var(--w) / 100);
+    position: relative;
+    padding: 1.2em 2.5em 0.8em;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---------- En-tête (identique au MESS et à l'agenda des écrans) ---------- */
+  header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    column-gap: 1.5em;
+    text-align: center;
+    height: 7.8em;
+    flex: none;
+    padding-bottom: 0.5em;
+    border-bottom: 0.2em solid var(--cyan);
+  }
+  header h1 {
+    font-size: 4em;
+    line-height: 1.05;
+    font-weight: 800;
+    color: var(--cyan-texte);
+    letter-spacing: 0.02em;
+  }
+  #sous-titre {
+    font-size: 2.4em;
+    line-height: 1.25;
+    font-weight: 600;
+    color: var(--nuit);
+  }
+  .logo {
+    height: 6.6em;
+    justify-self: start;
+  }
+
+  /* ---------- Corps principal ---------- */
+  main {
+    flex: 1;
+    min-height: 0;
+    margin-top: 0.9em;
+    display: grid;
+    grid-template-rows: 1.22fr 1fr;
+    gap: 0.9em;
+  }
+
+  .haut {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.9em;
+    min-height: 0;
+  }
+
+  /* Panneaux doux : pas de bord coloré. L'horloge sur fond pâle, la météo sur fond blanc à fin contour. */
+  .carte {
+    border-radius: 1em;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .carte.horloge { background: var(--pale); border: 0.1em solid var(--filet); }
+  .carte.meteo { background: #fff; border: 0.1em solid var(--filet); padding: 0.9em 1.6em 0.7em; }
+
+  .entete-panneau {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 1.6em;
+    flex: none;
+  }
+  .entete-panneau .titre-Section {
+    font-size: 1.7em;
+    font-weight: 800;
+    color: var(--cyan-texte);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .entete-panneau .complement {
+    font-size: 1.6em;
+    font-weight: 700;
+    color: var(--nuit);
+  }
+
+  /* ---------- Carte Horloge ---------- */
+  .corps-horloge {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0.6em 1.5em;
+    text-align: center;
+  }
+  .ligne-heure {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  #hm {
+    font-size: 11em;
+    font-weight: 800;
+    color: var(--nuit);
+    letter-spacing: -0.02em;
+  }
+  #sec {
+    font-size: 4em;
+    font-weight: 700;
+    color: var(--cyan-texte);
+    margin-left: 0.1em;
+    min-width: 1.8em;
+    text-align: left;
+  }
+  #infos-jour {
+    font-size: 1.9em;
+    font-weight: 600;
+    color: var(--nuit);
+    margin-top: 0.5em;
+    background: #fff;
+    padding: 0.25em 1.1em;
+    border-radius: 2em;
+  }
+  #infos-jour:empty { display: none; }
+
+  /* ---------- Carte Météo actuelle ---------- */
+  .corps-meteo {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2.2em;
+    padding: 0;
+    min-height: 0;
+  }
+  .bloc-temp-icone {
+    display: flex;
+    align-items: center;
+    gap: 0.9em;
+  }
+  .icone-actuelle {
+    width: 8.2em;
+    height: 8.2em;
+    flex: none;
+  }
+  .temp-principale {
+    font-size: 7.4em;
+    font-weight: 800;
+    line-height: 1;
+    color: var(--nuit);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .temp-principale .unite {
+    font-size: 0.45em;
+    font-weight: 700;
+    color: var(--cyan-texte);
+    vertical-align: top;
+    margin-left: 0.05em;
+  }
+  .details-actuels {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+  }
+  #ciel-actuel {
+    font-size: 2.75em;
+    font-weight: 800;
+    color: var(--cyan-texte);
+    line-height: 1.1;
+  }
+  #ressenti-actuel {
+    font-size: 1.95em;
+    font-weight: 600;
+    color: var(--nuit);
+    margin-top: 0.2em;
+  }
+  .grille-parametres {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.55em;
+    margin-top: 0.75em;
+  }
+  .parametre {
+    background: var(--pale);
+    border-radius: 0.45em;
+    padding: 0.35em 0.6em;
+  }
+  .parametre .etiquette-param {
+    font-size: 1.25em;
+    font-weight: 700;
+    color: var(--cyan-texte);
+    text-transform: uppercase;
+  }
+  .parametre .valeur-param {
+    font-size: 1.75em;
+    font-weight: 800;
+    color: var(--nuit);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    margin-top: 0.05em;
+  }
+
+  /* ---------- Bas : Prévisions de la journée en 4 créneaux ---------- */
+  .previsions {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.9em;
+    min-height: 0;
+  }
+  /* Tuile blanche à contour fin ; seul l'en-tête (moment et heure) est coloré : cyan pâle, ambre pâle pour le créneau en cours. */
+  .creneau {
+    background: #fff;
+    border: 0.1em solid var(--filet);
+    border-radius: 1em;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    min-height: 0;
+  }
+  .creneau.actif {
+    border-color: var(--ambre);
+  }
+  .creneau-entete {
+    background: var(--pale2);
+    padding: 0.45em 1em;
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.8em;
+    white-space: nowrap;
+    border-bottom: 0.08em solid var(--filet);
+  }
+  .creneau.actif .creneau-entete {
+    background: var(--ambre-pale2);
+    border-bottom-color: var(--ambre);
+  }
+  .creneau-moment {
+    font-size: 1.9em;
+    font-weight: 800;
+    color: var(--cyan-texte);
+  }
+  .creneau.actif .creneau-moment {
+    color: var(--ambre-texte);
+  }
+  .creneau-heure {
+    font-size: 1.65em;
+    font-weight: 700;
+    color: var(--nuit);
+    font-variant-numeric: tabular-nums;
+  }
+  .creneau-corps {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0.5em 1.1em;
+    gap: 0.35em;
+  }
+  .creneau-ligne1 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1em;
+  }
+  .icone-creneau {
+    width: 4.8em;
+    height: 4.8em;
+    flex: none;
+  }
+  .creneau-temp {
+    font-size: 3.7em;
+    font-weight: 800;
+    color: var(--nuit);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .creneau-ciel {
+    font-size: 1.65em;
+    font-weight: 700;
+    color: var(--nuit);
+    line-height: 1.15;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .creneau-pluie {
+    font-size: 1.45em;
+    font-weight: 600;
+    color: var(--cyan-texte);
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    background: var(--pale);
+    border-radius: 0.35em;
+    padding: 0.2em 0.6em;
+  }
+
+  /* ---------- Pied de page ---------- */
+  footer {
+    flex: none;
+    margin-top: 0.7em;
+    padding-top: 0.5em;
+    border-top: 0.2em solid var(--cyan);
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    font-size: 1.3em;
+    font-weight: 600;
+  }
+  #etat-reseau {
+    color: var(--rouge);
+    font-weight: 700;
+    display: none;
+  }
+  .point-actif {
+    display: inline-block;
+    width: 0.55em;
+    height: 0.55em;
+    border-radius: 50%;
+    background: var(--cyan);
+    margin-right: 0.45em;
+    vertical-align: middle;
+  }
+</style>
+</head>
+<body>
+<div id="scene">
+
+  <header>
+    <img class="logo" src="data:image/png;base64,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" alt="Province de Hainaut, Athénée Provincial Jean d'Avesnes">
+    <div class="titre-bloc">
+      <h1 id="titre-jour">Heure et météo</h1>
+      <div id="sous-titre">Mons · Province de Hainaut</div>
+    </div>
+    <div></div>
+  </header>
+
+  <main>
+    <section class="haut" aria-label="Heure actuelle et météo en direct">
+      <!-- Bloc gauche : Horloge et date -->
+      <article class="carte horloge">
+        <div class="corps-horloge">
+          <div class="ligne-heure" aria-live="off">
+            <span id="hm">--:--</span><span id="sec">:--</span>
+          </div>
+          <div id="infos-jour"></div>
+        </div>
+      </article>
+
+      <!-- Bloc droit : Météo actuelle à Mons -->
+      <article class="carte meteo">
+        <div class="entete-panneau">
+          <span class="titre-Section">En ce moment</span>
+          <span class="complement" id="min-max-jour">Min -- °C · Max -- °C</span>
+        </div>
+        <div class="corps-meteo">
+          <div class="bloc-temp-icone">
+            <div class="icone-actuelle" id="icone-actuelle" aria-hidden="true"></div>
+            <div class="temp-principale"><span id="temp-actuelle">--</span><span class="unite">°C</span></div>
+          </div>
+          <div class="details-actuels">
+            <div id="ciel-actuel">Chargement de la météo…</div>
+            <div id="ressenti-actuel">Ressenti -- °C</div>
+            <div class="grille-parametres">
+              <div class="parametre">
+                <div class="etiquette-param">Vent</div>
+                <div class="valeur-param" id="vent-actuel">-- km/h</div>
+              </div>
+              <div class="parametre">
+                <div class="etiquette-param">Humidité</div>
+                <div class="valeur-param" id="humidite-actuelle">-- %</div>
+              </div>
+              <div class="parametre">
+                <div class="etiquette-param">Pluie</div>
+                <div class="valeur-param" id="pluie-actuelle">-- %</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- Bandeau inférieur : 4 créneaux de la journée -->
+    <section class="previsions" id="grille-previsions" aria-label="Prévisions de la journée à Mons"></section>
+  </main>
+
+  <footer>
+    <div>
+      <span class="point-actif" aria-hidden="true"></span>
+      <span id="maj-meteo">Météo Mons (Hainaut) · Open-Meteo</span>
+      <span id="etat-reseau"> · Hors ligne (dernière météo connue)</span>
+    </div>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* Coordonnées de Mons (Athénée Provincial Jean d'Avesnes) */
+  var LATITUDE = 50.4542;
+  var LONGITUDE = 3.9523;
+  var CLE_CACHE = "apja_meteo_mons_v1";
+
+  var JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+  var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+  function $(id) { return document.getElementById(id); }
+  function p2(n) { return (n < 10 ? "0" : "") + n; }
+
+  /* Calcul du numéro de semaine ISO */
+  function numeroSemaineISO(d) {
+    var date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    var jour = date.getUTCDay() || 7;
+    date.setUTCDate(date.getUTCDate() + 4 - jour);
+    var debutAnnee = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+    return Math.ceil((((date - debutAnnee) / 86400000) + 1) / 7);
+  }
+
+  /* Horloge temps réel (mise à jour chaque seconde) */
+  var dernierJourAffiche = "";
+  var ephemerideSoleil = "";
+
+  function majHorloge() {
+    var m = new Date();
+    $("hm").textContent = p2(m.getHours()) + ":" + p2(m.getMinutes());
+    $("sec").textContent = ":" + p2(m.getSeconds());
+
+    var cleJour = m.getFullYear() + "-" + p2(m.getMonth() + 1) + "-" + p2(m.getDate());
+    if (cleJour !== dernierJourAffiche) {
+      dernierJourAffiche = cleJour;
+      var nomJour = JOURS[m.getDay()];
+      var numJour = m.getDate() === 1 ? "1er" : m.getDate();
+      $("titre-jour").textContent = nomJour + " " + numJour + " " + MOIS[m.getMonth()];
+      $("sous-titre").textContent = "Mons · Semaine " + numeroSemaineISO(m);
+      majLigneInfosJour(m);
+    }
+  }
+
+  function majLigneInfosJour(m) {
+    $("infos-jour").textContent = ephemerideSoleil;   // la date est déjà dans le titre
+  }
+
+  /* Libellés et catégories de codes météo WMO (Open-Meteo) */
+  function infoCodeWMO(code, estNuit) {
+    var c = Number(code);
+    if (c === 0) return { texte: estNuit ? "Nuit claire" : "Ciel dégagé", type: estNuit ? "nuit" : "soleil" };
+    if (c === 1) return { texte: estNuit ? "Nuit peu nuageuse" : "Peu nuageux", type: estNuit ? "nuit-nuage" : "éclaircies" };
+    if (c === 2) return { texte: "Belles éclaircies", type: estNuit ? "nuit-nuage" : "éclaircies" };
+    if (c === 3) return { texte: "Ciel couvert", type: "nuage" };
+    if (c === 45 || c === 48) return { texte: "Brouillard", type: "brouillard" };
+    if (c === 51 || c === 53 || c === 55) return { texte: "Bruine", type: "pluie-faible" };
+    if (c === 56 || c === 57) return { texte: "Bruine verglaçante", type: "neige" };
+    if (c === 61 || c === 80) return { texte: "Pluie faible", type: "pluie-faible" };
+    if (c === 63 || c === 81) return { texte: "Pluie modérée", type: "pluie" };
+    if (c === 65 || c === 82) return { texte: "Forte pluie", type: "pluie" };
+    if (c === 66 || c === 67) return { texte: "Pluie verglaçante", type: "neige" };
+    if (c === 71 || c === 73 || c === 75 || c === 77 || c === 85 || c === 86) return { texte: "Neige", type: "neige" };
+    if (c === 95 || c === 96 || c === 99) return { texte: "Orage", type: "orage" };
+    return { texte: "Variable", type: "éclaircies" };
+  }
+
+  /* Icônes SVG vectorielles intégrées (charte APJA : ambre #F2A900, cyan #00BCDB, bleu nuit #1F3340) */
+  function svgMeteo(type) {
+    var soleil = '<circle cx="32" cy="32" r="13" fill="#f2a900" stroke="#7a5200" stroke-width="2.2"/>' +
+      '<g stroke="#f2a900" stroke-width="3.2" stroke-linecap="round">' +
+      '<line x1="32" y1="7" x2="32" y2="13"/><line x1="32" y1="51" x2="32" y2="57"/>' +
+      '<line x1="7" y1="32" x2="13" y2="32"/><line x1="51" y1="32" x2="57" y2="32"/>' +
+      '<line x1="14.3" y1="14.3" x2="18.6" y2="18.6"/><line x1="45.4" y1="45.4" x2="49.7" y2="49.7"/>' +
+      '<line x1="49.7" y1="14.3" x2="45.4" y2="18.6"/><line x1="18.6" y1="45.4" x2="14.3" y2="49.7"/></g>';
+
+    var petitSoleil = '<circle cx="22" cy="22" r="9.5" fill="#f2a900" stroke="#7a5200" stroke-width="2"/>' +
+      '<g stroke="#f2a900" stroke-width="2.6" stroke-linecap="round">' +
+      '<line x1="22" y1="5" x2="22" y2="9"/><line x1="5" y1="22" x2="9" y2="22"/>' +
+      '<line x1="10" y1="10" x2="13" y2="13"/><line x1="34" y1="10" x2="31" y2="13"/></g>';
+
+    var lune = '<path d="M36 14a16 16 0 1 0 14 23 13 13 0 0 1-14-23z" fill="#f2a900" stroke="#7a5200" stroke-width="2.2"/>';   /* ambre plein : visible sur blanc comme sur ambre pâle */
+
+    var nuage = '<path d="M21 46h25a10 10 0 0 0 1.2-19.9A13.5 13.5 0 0 0 21 23a11.5 11.5 0 0 0 0 23z" fill="#d4f4fa" stroke="#1f3340" stroke-width="2.4" stroke-linejoin="round"/>';
+
+    var gouttesFaibles = '<g stroke="#00748a" stroke-width="2.8" stroke-linecap="round">' +
+      '<line x1="26" y1="50" x2="24" y2="57"/><line x1="38" y1="50" x2="36" y2="57"/></g>';
+
+    var gouttesFortes = '<g stroke="#00748a" stroke-width="2.8" stroke-linecap="round">' +
+      '<line x1="21" y1="50" x2="18" y2="58"/><line x1="32" y1="50" x2="29" y2="58"/><line x1="43" y1="50" x2="40" y2="58"/></g>';
+
+    var flocons = '<g fill="#00748a" font-size="13" font-weight="800" text-anchor="middle">' +
+      '<text x="24" y="59">*</text><text x="34" y="61">*</text><text x="44" y="59">*</text></g>';
+
+    var eclair = '<polygon points="33,44 26,54 33,54 30,62 41,51 34,51" fill="#f2a900" stroke="#7a5200" stroke-width="1.4" stroke-linejoin="round"/>';
+
+    var brume = '<g stroke="#00748a" stroke-width="3" stroke-linecap="round">' +
+      '<line x1="14" y1="24" x2="50" y2="24"/><line x1="10" y1="33" x2="54" y2="33"/>' +
+      '<line x1="16" y1="42" x2="48" y2="42"/><line x1="20" y1="51" x2="44" y2="51"/></g>';
+
+    var contenu = soleil;
+    if (type === "nuit") contenu = lune;
+    else if (type === "éclaircies") contenu = petitSoleil + nuage;
+    else if (type === "nuit-nuage") contenu = lune + nuage;
+    else if (type === "nuage") contenu = nuage;
+    else if (type === "brouillard") contenu = brume;
+    else if (type === "pluie-faible") contenu = nuage + gouttesFaibles;
+    else if (type === "pluie") contenu = nuage + gouttesFortes;
+    else if (type === "neige") contenu = nuage + flocons;
+    else if (type === "orage") contenu = nuage + eclair;
+
+    return '<svg viewBox="0 0 64 64" width="100%" height="100%" role="img" aria-hidden="true">' + contenu + '</svg>';
+  }
+
+  function formaterHeureISO(iso) {
+    if (!iso || iso.length < 16) return "";
+    return iso.slice(11, 13) + "h" + iso.slice(14, 16);
+  }
+
+  /* Sélection des 4 créneaux de la journée (Matin 08h, Midi 12h, Après-midi 16h, Soir 20h).
+     Après 19h, affiche les 4 créneaux du lendemain pour que l'écran reste utile en soirée. */
+  function extraireCreneaux(hourly, maintenant) {
+    var hActuelle = maintenant.getHours();
+    var decalageJour = hActuelle >= 19 ? 1 : 0;
+    var cible = new Date(maintenant.getFullYear(), maintenant.getMonth(), maintenant.getDate() + decalageJour);
+    var prefixeJour = cible.getFullYear() + "-" + p2(cible.getMonth() + 1) + "-" + p2(cible.getDate());
+    var prefixeHeure = decalageJour === 1 ? "Demain " : "";   // « Demain » va avec l'heure, pas avec le titre : « Demain · Après-midi » passait sur deux lignes
+
+    var moments = [
+      { titre: "Matin", heure: 8, cle: prefixeJour + "T08:00" },
+      { titre: "Midi", heure: 12, cle: prefixeJour + "T12:00" },
+      { titre: "Après-midi", heure: 16, cle: prefixeJour + "T16:00" },
+      { titre: "Soir", heure: 20, cle: prefixeJour + "T20:00" }
+    ];
+
+    /* Quel créneau est en cours ou immédiatement à venir aujourd'hui ? */
+    var heureActive = -1;
+    if (decalageJour === 0) {
+      if (hActuelle < 10) heureActive = 8;
+      else if (hActuelle < 14) heureActive = 12;
+      else if (hActuelle < 18) heureActive = 16;
+      else heureActive = 20;
+    }
+
+    var times = (hourly && hourly.time) || [];
+    var resultats = [];
+
+    for (var i = 0; i < moments.length; i++) {
+      var m = moments[i];
+      var idx = times.indexOf(m.cle);
+      if (idx === -1) idx = i * 4;
+      var temp = hourly && hourly.temperature_2m && hourly.temperature_2m[idx] !== undefined
+        ? Math.round(hourly.temperature_2m[idx]) : "--";
+      var code = hourly && hourly.weather_code && hourly.weather_code[idx] !== undefined
+        ? hourly.weather_code[idx] : 0;
+      var prob = hourly && hourly.precipitation_probability && hourly.precipitation_probability[idx] !== undefined
+        ? Math.round(hourly.precipitation_probability[idx]) : 0;
+      var vent = hourly && hourly.wind_speed_10m && hourly.wind_speed_10m[idx] !== undefined
+        ? Math.round(hourly.wind_speed_10m[idx]) : 0;
+
+      var info = infoCodeWMO(code, m.heure >= 20);
+      resultats.push({
+        titre: m.titre,
+        heureTexte: prefixeHeure + p2(m.heure) + "h",
+        temp: temp,
+        texte: info.texte,
+        type: info.type,
+        probPluie: prob,
+        vent: vent,
+        actif: m.heure === heureActive
+      });
+    }
+    return resultats;
+  }
+
+  function afficherMeteo(donnees, horsLigne) {
+    if (!donnees || !donnees.current) return;
+    var c = donnees.current;
+    var d = donnees.daily || {};
+    var h = donnees.hourly || {};
+    var maintenant = new Date();
+
+    var estNuit = c.is_day === 0;
+    var infoActuelle = infoCodeWMO(c.weather_code, estNuit);
+
+    $("icone-actuelle").innerHTML = svgMeteo(infoActuelle.type);
+    $("temp-actuelle").textContent = Math.round(c.temperature_2m);
+    $("ciel-actuel").textContent = infoActuelle.texte;
+    $("ressenti-actuel").textContent = "Ressenti " + Math.round(c.apparent_temperature) + " °C";
+    $("vent-actuel").textContent = Math.round(c.wind_speed_10m || 0) + " km/h";
+    $("humidite-actuelle").textContent = Math.round(c.relative_humidity_2m || 0) + " %";
+
+    /* Probabilité de pluie de l'heure courante */
+    var cleHeureCourante = maintenant.getFullYear() + "-" + p2(maintenant.getMonth() + 1) + "-" + p2(maintenant.getDate()) + "T" + p2(maintenant.getHours()) + ":00";
+    var idxHeure = (h.time || []).indexOf(cleHeureCourante);
+    var probActuelle = (idxHeure !== -1 && h.precipitation_probability) ? h.precipitation_probability[idxHeure] : 0;
+    $("pluie-actuelle").textContent = Math.round(probActuelle || 0) + " %";
+
+    /* Min / Max et lever / coucher du soleil */
+    if (d.temperature_2m_min && d.temperature_2m_max) {
+      $("min-max-jour").textContent = "Min " + Math.round(d.temperature_2m_min[0]) + " °C · Max " + Math.round(d.temperature_2m_max[0]) + " °C";
+    }
+    if (d.sunrise && d.sunset && d.sunrise[0] && d.sunset[0]) {
+      ephemerideSoleil = "Lever " + formaterHeureISO(d.sunrise[0]) + " · Coucher " + formaterHeureISO(d.sunset[0]);
+      majLigneInfosJour(maintenant);
+    }
+
+    /* Grille des 4 créneaux de la journée */
+    var creneaux = extraireCreneaux(h, maintenant);
+    var grille = $("grille-previsions");
+    grille.innerHTML = "";
+    for (var i = 0; i < creneaux.length; i++) {
+      var cr = creneaux[i];
+      var art = document.createElement("article");
+      art.className = "creneau" + (cr.actif ? " actif" : "");
+      art.innerHTML =
+        '<div class="creneau-entete">' +
+          '<span class="creneau-moment">' + cr.titre + '</span>' +
+          '<span class="creneau-heure">' + cr.heureTexte + '</span>' +
+        '</div>' +
+        '<div class="creneau-corps">' +
+          '<div class="creneau-ligne1">' +
+            '<div class="icone-creneau">' + svgMeteo(cr.type) + '</div>' +
+            '<div class="creneau-temp">' + cr.temp + ' °C</div>' +
+          '</div>' +
+          '<div class="creneau-ciel">' + cr.texte + '</div>' +
+          '<div class="creneau-pluie">' +
+            '<span>Pluie ' + cr.probPluie + ' %</span>' +
+            '<span>Vent ' + cr.vent + ' km/h</span>' +
+          '</div>' +
+        '</div>';
+      grille.appendChild(art);
+    }
+
+    var hMaj = p2(maintenant.getHours()) + "h" + p2(maintenant.getMinutes());
+    $("maj-meteo").textContent = "Météo Mons (Hainaut) · Relevé Open-Meteo à " + hMaj;
+    $("etat-reseau").style.display = horsLigne ? "inline" : "none";
+  }
+
+  function chargerMeteo() {
+    var url = "https://api.open-meteo.com/v1/forecast" +
+      "?latitude=" + LATITUDE +
+      "&longitude=" + LONGITUDE +
+      "&current=temperature_2m,apparent_temperature,relative_humidity_2m,is_day,weather_code,wind_speed_10m" +
+      "&hourly=temperature_2m,precipitation_probability,weather_code,wind_speed_10m" +
+      "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset" +
+      "&timezone=Europe%2FBrussels&forecast_days=2";
+
+    fetch(url)
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (donnees) {
+        try { localStorage.setItem(CLE_CACHE, JSON.stringify(donnees)); } catch (e) {}
+        afficherMeteo(donnees, false);
+      })
+      .catch(function () {
+        try {
+          var cache = localStorage.getItem(CLE_CACHE);
+          if (cache) afficherMeteo(JSON.parse(cache), true);
+        } catch (e) {}
+      });
+  }
+
+  majHorloge();
+  setInterval(majHorloge, 1000);
+  chargerMeteo();
+  setInterval(chargerMeteo, 15 * 60 * 1000);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) {
+      majHorloge();
+      chargerMeteo();
+    }
+  });
+})();
+</script>
+</body>
+</html>
