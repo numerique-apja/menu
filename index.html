@@ -1,0 +1,894 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MESS de l'APJA</title>
+<style>
+  /* Charte APJA : blanc, cyan #00BCDB pour les surfaces, #00748A pour le texte coloré, #1F3340 pour le texte courant. */
+  :root {
+    --cyan: #00bcdb;
+    --cyan-texte: #00748a;
+    --nuit: #1f3340;
+    --pale: #f2fcfe;
+    --pale2: #d4f4fa;
+    --filet: #d8e8ec;
+    --rouge: #b3261e;
+    --ambre: #f2a900;           /* seconde couleur : aujourd'hui */
+    --ambre-texte: #7a5200;
+    --ambre-pale2: #ffe9b0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; background: #fff; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; color: var(--nuit);
+         font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+
+  /* Scène 16:9 : toutes les tailles sont en "em" = 1 % de la largeur de la scène (plein écran comme cadre de site) */
+  #scene {
+    --w: min(100vw, 177.78vh);
+    width: var(--w);
+    height: calc(var(--w) * 9 / 16);
+    font-size: calc(var(--w) / 100);
+    position: relative;
+    padding: 1.2em 2.5em 1em;
+    display: flex;
+    flex-direction: column;
+    transition: opacity 0.45s ease;
+  }
+
+  /* ---------- En-tête commun aux trois vues ---------- */
+  header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: 1.5em; text-align: center; height: 7.8em; flex: none; padding-bottom: 0.5em; border-bottom: 0.2em solid var(--cyan); }
+  header h1 { font-size: 4em; white-space: nowrap; line-height: 1.05; font-weight: 800; color: var(--cyan-texte); letter-spacing: 0.02em; }
+  #semaine { font-size: 2.6em; line-height: 1.3; min-height: 1.3em; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 0.5em; }
+  .nav { width: 1.5em; height: 1.5em; border: 0; border-radius: 50%; background: var(--cyan); color: var(--nuit); font: inherit; font-size: 0.75em; font-weight: 700; line-height: 1; padding-bottom: 0.1em; cursor: pointer; }
+  .nav:hover { background: #00a3bf; }
+  .nav:focus-visible, #onglets button:focus-visible { outline: 0.15em solid var(--nuit); outline-offset: 0.1em; }
+  .nav[disabled] { visibility: hidden; }
+  .ecran .nav { display: none; }
+  #semaine.carte #libelle { display: none; }
+  #semaine.carte #suiv { order: 1; }
+  #points { display: flex; gap: 0.3em; }
+  #points:empty { display: none; }
+  #points i { width: 0.35em; height: 0.35em; border-radius: 50%; background: var(--filet); }
+  #points i.on { background: var(--cyan); }
+  .logo { height: 6.6em; justify-self: start; }
+  #droite { justify-self: end; }
+  .bandeau { background: var(--cyan); color: var(--nuit); font-weight: 700; font-size: 1.7em; padding: 0.25em 0.9em; border-radius: 2em; }
+  #onglets { display: flex; flex-direction: column; gap: 0.3em; }
+  #onglets button { font: inherit; font-size: 1.3em; line-height: 1.2; white-space: nowrap; font-weight: 700; color: var(--cyan-texte); background: #fff; border: 0.12em solid var(--cyan); border-radius: 2em; padding: 0.1em 0.9em; cursor: pointer; }
+  #onglets button[aria-current="page"] { background: var(--cyan); color: var(--nuit); }
+
+  main { flex: 1; min-height: 0; display: grid; margin-top: 0.8em; }
+  .vide { grid-column: 1 / -1; background: var(--pale); border-radius: 0.6em; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 3em; font-weight: 500; padding: 0 1em; }
+
+  /* ---------- Vue « menu » ---------- */
+  main.menu { gap: 0.8em; grid-template-rows: 4.4em; grid-auto-rows: 1fr; }
+  main.menu .vide { grid-row: 1 / -1; }
+  .jour {
+    background: var(--pale2); border: 0.1em solid var(--filet); border-radius: 0.6em;
+    color: var(--cyan-texte); font-weight: 700; font-size: var(--fj, 2.5em);
+    display: flex; align-items: center; justify-content: center; gap: 0.5em;
+  }
+  .jour small { font-size: 0.75em; font-weight: 500; color: var(--nuit); }
+  .jour.aujourdhui { background: var(--ambre-pale2); border-color: var(--ambre); color: var(--ambre-texte); }
+  .case {
+    background: #fff; color: var(--nuit); border: 0.1em solid var(--filet);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 0.4em 0.8em; position: relative;
+    overflow: hidden; border-radius: 0.6em;
+  }
+  .case .texte { font-size: 2.35em; line-height: 1.25; font-weight: 500; position: relative; z-index: 1; }
+  .case .texte.rien { color: #8fa3ab; font-weight: 400; }
+  .rubrique { background: var(--cyan); border-color: var(--cyan); }
+  .rubrique .titre { font-size: 3em; font-weight: 700; line-height: 1.15; color: var(--nuit); }
+  .rubrique .sous-titre { font-size: 2em; font-weight: 500; }
+  .pastille { position: absolute; left: 50%; top: 50%; height: 88%; aspect-ratio: 1; width: auto; transform: translate(-50%, -50%); border-radius: 50%; opacity: 0.18; z-index: 0; }
+  .ferme {
+    background: #eef3f5; border: 0.15em dashed #b4c7ce; border-radius: 0.6em;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 0.4em 0.8em; overflow: hidden;
+  }
+  .ferme .motif { font-size: 2.6em; font-weight: 700; line-height: 1.2; color: var(--cyan-texte); }
+  .ferme.absent { background: #fff; border-color: var(--filet); }
+  .ferme.absent .motif { font-size: 2.2em; font-weight: 600; color: #5b6f78; }
+  .ferme .mention { font-size: 1.8em; margin-top: 0.4em; }
+  .rappel { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 1.25em; line-height: 1.25; font-weight: 600; color: var(--cyan-texte); }
+
+  /* ---------- Vues « suggestions » et « carte » : colonnes ---------- */
+  main.suggestions, main.carte { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.6em; }
+  .col { display: flex; flex-direction: column; gap: 1em; min-height: 0; overflow: hidden; }
+  .groupe { display: flex; flex-direction: column; gap: 0.45em; }
+  .groupe .titre { background: var(--cyan); border-radius: 0.6em; color: var(--nuit); padding: 0.3em 0.8em; display: flex; align-items: center; }
+  .groupe .titre span { font-size: calc(2.4em * var(--k, 1)); font-weight: 700; line-height: 1.2; }
+  .ligne { background: #fff; border: 0.1em solid var(--filet); border-radius: 0.6em; padding: 0.2em 0.8em; display: flex; align-items: center; gap: 0 0.6em; }
+  main.suggestions .ligne, .ligne.longue { flex-wrap: wrap; }
+  .ligne .nom { font-size: calc(2.2em * var(--k, 1)); line-height: 1.2; font-weight: 500; }
+  .ligne .note { font-size: 0.7em; color: #5b6f78; }
+  .ligne .points { flex: 1; min-width: 1em; border-bottom: 0.12em dotted #b4c7ce; align-self: flex-end; margin-bottom: 0.5em; }
+  .ligne .prix { font-size: calc(2.2em * var(--k, 1)); line-height: 1.2; font-weight: 700; color: var(--cyan-texte); white-space: nowrap; }
+  main.suggestions .ligne .prix { margin-left: auto; }
+  .ligne .detail { flex: 0 0 100%; font-size: calc(1.5em * var(--k, 1)); line-height: 1.2; color: #5b6f78; padding-bottom: 0.1em; }
+
+  /* ---------- Pieds de page ---------- */
+  footer { flex: none; }
+  #pied-menu { text-align: center; padding-top: 0.8em; }
+  .tarifs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.8em; }
+  .tarif { border: 0.15em solid var(--filet); border-radius: 0.6em; padding: 0.3em 0.5em 0.4em; background: var(--pale); }
+  .tarif h2 { font-size: 1.95em; font-weight: 700; line-height: 1.3; color: var(--cyan-texte); }
+  .tarif p { font-size: 1.4em; line-height: 1.35; white-space: nowrap; }
+  .infos { margin-top: 0.8em; display: flex; align-items: center; justify-content: space-between; gap: 1.5em; padding: 0.35em 1.2em; border-top: 0.2em solid var(--cyan); }
+  .infos p { white-space: nowrap; }
+  .infos .reservation { font-size: 1.7em; line-height: 1.3; font-weight: 500; }
+  .infos .reservation b, #pied-simple b { color: var(--cyan-texte); font-weight: 700; }
+  .infos .majoration { font-size: 1.45em; line-height: 1.3; }
+  #pied-simple { margin-top: 0.8em; padding: 0.35em 1.2em; border-top: 0.2em solid var(--cyan); text-align: left; }
+  #pied-simple p { font-size: 1.7em; line-height: 1.3; font-weight: 500; }
+
+  /* ---------- Messages ---------- */
+  #verif { position: absolute; z-index: 5; left: 2.5em; right: 2.5em; top: 9.5em; bottom: 8em; overflow: auto;
+           background: #fff; border: 0.2em solid var(--cyan); border-radius: 0.6em; padding: 1em 1.6em; box-shadow: 0 0.5em 2em rgba(31,51,64,.25); }
+  #verif h3 { font-size: 2.2em; color: var(--cyan-texte); margin-bottom: 0.4em; }
+  #verif li { font-size: 1.7em; line-height: 1.4; margin-left: 1.2em; }
+  #verif p { font-size: 1.7em; }
+  #verif button { margin-top: 0.8em; font: inherit; font-size: 1.5em; padding: 0.2em 1em; border: 0; border-radius: 2em; background: var(--cyan); color: var(--nuit); font-weight: 700; cursor: pointer; }
+  #etat { position: absolute; left: 0.8em; bottom: 0.4em; font-size: 0.8em; color: var(--rouge); }
+  /* Date de la copie et mention de l'IA : discrètes, en bas à droite. */
+  #mentions { position: absolute; right: 0.8em; bottom: 0.15em; font-size: 0.7em; opacity: 0.6; display: flex; gap: 1.2em; }
+
+  /* ---------- Téléphone (consultation seulement) : tout s'empile et la page défile ---------- */
+  html.telephone, html.telephone body { height: auto; overflow: auto; }
+  html.telephone body { display: block; }
+  .telephone #scene { width: 100%; height: auto; font-size: 16px; padding: 10px 12px 14px; }
+  .telephone header { display: flex; flex-direction: column; height: auto; gap: 8px; padding-bottom: 10px; border-bottom-width: 3px; }
+  .telephone .logo { height: 56px; }
+  .telephone header h1 { font-size: 1.35em; white-space: normal; }
+  .telephone #semaine { font-size: 1.05em; white-space: nowrap; gap: 8px; }
+  .telephone .nav { flex: none; width: 36px; height: 36px; font-size: 1.4em; }
+  .telephone #droite { align-self: stretch; }
+  .telephone #bandeau { display: none; }
+  .telephone #onglets { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .telephone #onglets button { font-size: 0.9em; min-height: 40px; border-width: 2px; padding: 0 11px; }
+  .telephone main { display: flex; flex-direction: column; flex: none; gap: 12px; margin-top: 12px; }
+  .telephone .vide { font-size: 1.1em; padding: 24px 12px; }
+  .carte-jour { border: 1px solid var(--filet); border-radius: 10px; overflow: hidden; }
+  .carte-jour h2 { background: var(--pale2); color: var(--cyan-texte); font-size: 1.1em; padding: 8px 12px; }
+  .carte-jour.aujourdhui { border-color: var(--ambre); }
+  .carte-jour.aujourdhui h2 { background: var(--ambre-pale2); color: var(--ambre-texte); }
+  .carte-jour dl { padding: 4px 12px 8px; }
+  .carte-jour dt { font-size: 0.8em; font-weight: 700; color: var(--cyan-texte); margin-top: 6px; }
+  .carte-jour dd { font-size: 1.05em; line-height: 1.35; }
+  .carte-jour .sans-repas { padding: 10px 12px; }
+  .telephone .col { overflow: visible; gap: 12px; }
+  .telephone .groupe { gap: 6px; }
+  .telephone .groupe .titre span { font-size: 1.1em; }
+  .telephone .ligne { padding: 6px 10px; border-width: 1px; }
+  .telephone .ligne .nom, .telephone .ligne .prix { font-size: 1em; }
+  .telephone .ligne .detail { font-size: 0.85em; }
+  .telephone #pied-menu { padding-top: 12px; }
+  .telephone .tarifs { grid-template-columns: 1fr; gap: 8px; }
+  .telephone .tarif h2 { font-size: 1em; }
+  .telephone .tarif p { font-size: 0.9em; white-space: normal; }
+  .telephone .infos { flex-direction: column; gap: 6px; padding: 8px 0; }
+  .telephone .infos p { white-space: normal; }
+  .telephone .infos .reservation, .telephone .infos .majoration, .telephone #pied-simple p { font-size: 0.95em; }
+  .telephone #pied-simple { margin-top: 12px; padding: 8px 0; text-align: center; }
+  .telephone #verif { position: static; margin-top: 12px; }
+  .telephone #etat { position: static; text-align: center; font-size: 0.85em; margin-top: 8px; }
+  .telephone #mentions { position: static; flex-wrap: wrap; justify-content: center; font-size: 0.75em; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="scene">
+
+  <header>
+    <img class="logo" src="data:image/png;base64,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" alt="Province de Hainaut, Athénée Provincial Jean d'Avesnes">
+    <div>
+      <h1 id="titre">MENU DE LA SEMAINE</h1>
+      <div id="semaine">
+        <button type="button" class="nav" id="prec" aria-label="Précédent">&#8249;</button>
+        <span id="libelle"></span>
+        <span id="points" aria-hidden="true"></span>
+        <button type="button" class="nav" id="suiv" aria-label="Suivant">&#8250;</button>
+      </div>
+    </div>
+    <div id="droite">
+      <div class="bandeau" id="bandeau"></div>
+      <nav id="onglets" aria-label="Pages" hidden>
+        <button type="button" data-vue="menu">Menu</button>
+        <button type="button" data-vue="suggestions">Suggestions</button>
+        <button type="button" data-vue="carte">La carte</button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="grille" class="menu"></main>
+
+  <footer id="pied-menu">
+    <div class="tarifs">
+      <section class="tarif">
+        <h2>Élèves secondaire</h2>
+        <p>Potage <b>0,80 €</b> · Plat <b>4,00 €</b></p>
+        <p>Dessert <b>1,00 – 1,20 €</b> · Menu complet <b>5,50 €</b></p>
+      </section>
+      <section class="tarif">
+        <h2>Enseignement pour adultes</h2>
+        <p>Potage <b>0,80 €</b> · Plat <b>4,50 €</b></p>
+        <p>Dessert <b>1,00 – 1,20 €</b> · Menu complet <b>6,00 €</b></p>
+      </section>
+      <section class="tarif">
+        <h2>Membre du personnel</h2>
+        <p>Potage <b>0,80 €</b> · Plat <b>5,00 €</b></p>
+        <p>Dessert <b>1,00 – 1,20 €</b> · Menu complet <b>6,50 €</b></p>
+      </section>
+    </div>
+    <div class="infos">
+      <p class="reservation">Réservation au comptoir pendant les récrés : avant <b>8h15</b> ou avant <b>11h00</b></p>
+      <p class="majoration">Majoration de 1,00 € pour les plats à emporter</p>
+    </div>
+  </footer>
+  <footer id="pied-simple" hidden><p>Réservation au comptoir pendant les récrés : avant <b>8h15</b> ou avant <b>11h00</b></p></footer>
+
+  <aside id="verif" hidden></aside>
+  <div id="etat"></div>
+  <div id="mentions"><span id="copie"></span><span>Conçu par Angelo, codé par l'IA</span></div>
+</div>
+
+<script>
+/* =====================================================================
+   RÉGLAGES
+   ===================================================================== */
+
+const FICHIER_MENU = "menu.json";          // écrit à côté de cette page par le bouton « Mettre le menu en ligne »
+const SECONDES_ENTRE_LECTURES = 60;        // relecture de la copie
+const SECONDES_ATTENTE = 8;                // au-delà, on abandonne la demande
+const ESSAIS = 3;
+const SECONDES_PAR_PAGE = 20;              // sur l'écran : durée d'une page
+const JOURS_SERVIS = [1, 2, 4, 5];         // lundi, mardi, jeudi, vendredi (0 = dimanche)
+const SOUS_TITRES = { "potage": "bol 33cl" };
+const RUBRIQUE_PASTILLE = "repas";
+const LARGEUR_TELEPHONE = 600;             // en pixels : en dessous, en consultation, tout s'empile
+
+/* =====================================================================
+   Adresses :
+     (rien)              le menu, avec les trois onglets
+     ?page=suggestions   les suggestions          ?page=carte   la carte
+     ?page=ecran         écran : fait défiler menu, suggestions et carte, sans rechargement
+     &onglets=0          sans onglets (cadres du site)
+     &mode=ecran         une seule vue qui défile ; &semaines=1 : semaine en cours seule
+     ?date=2026-11-24, ?semaine=suivante, ?verif=1 : essais et contrôle
+   ===================================================================== */
+
+const PARAMS = Object.fromEntries(new URLSearchParams(location.search));
+const NOMS_JOURS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"];
+const JOUR_MS = 24 * 60 * 60 * 1000;
+const PASTILLE = `<img class="pastille" src="data:image/png;base64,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" alt="Plat végétarien">`;
+
+const cle = s => (s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+const deux = n => String(n).padStart(2, "0");
+const echapper = s => (s || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const dateCourte = d => `${deux(d.getDate())}/${deux(d.getMonth() + 1)}`;
+const lundiDe = d => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7));
+
+// Accepte 23/11/2026, 23-11-2026, 23.11.26 et 2026-11-23.
+function lireDate(s) {
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  m = /^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(s);
+  if (m) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2] - 1, +m[1]);
+  return null;
+}
+
+// Date du jour ; ?date=2026-11-25 simule une autre date.
+function aujourdhui() {
+  const d = lireDate(PARAMS.date || "") || new Date();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+// Lundi de la semaine à montrer en premier : la semaine en cours, le week-end la suivante.
+function lundiDeReference() {
+  const ref = aujourdhui();
+  const saut = ref.getDay() === 6 ? 2 : ref.getDay() === 0 ? 1 : 0;
+  return lundiDe(new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() + saut)).getTime();
+}
+
+const MODE_ECRAN = cle(PARAMS.page) === "ecran" || cle(PARAMS.mode) === "ecran";
+const estTelephone = () => !MODE_ECRAN && window.innerWidth <= LARGEUR_TELEPHONE;
+
+function element(classe, html) {
+  const d = document.createElement("div"); d.className = classe; d.innerHTML = html; return d;
+}
+
+// Garde-fou des colonnes : si une colonne déborde, on réduit un peu le texte.
+function reduireColonnes(zone) {
+  const cols = [...zone.querySelectorAll(".col")];
+  const trop = () => cols.some(c => c.scrollHeight > c.clientHeight + 1);
+  let k = 1;
+  zone.style.setProperty("--k", k);
+  while (trop() && k > 0.7) { k -= 0.03; zone.style.setProperty("--k", k.toFixed(2)); }
+}
+
+// 2.5, 2,5, « 2.50 € » deviennent « 2,50 € » ; « 1,00 / 1,20 » est conservé ; un texte reste tel quel.
+function formaterPrix(v) {
+  return (v || "").split("/").map(p => {
+    const t = p.replace(/€/g, "").replace(/\s/g, "").replace(",", ".");
+    if (t === "") return "";
+    return /^\d+(\.\d+)?$/.test(t) ? Number(t).toFixed(2).replace(".", ",") + " €" : p.trim();
+  }).filter(p => p !== "").join(" / ");
+}
+
+const htmlTitre = g => (g.titre ? `<div class="titre"><span>${echapper(g.titre)}</span></div>` : "");
+
+/* =====================================================================
+   VUE « MENU »
+   ===================================================================== */
+
+const VueMenu = (() => {
+  let donnees = null;      // { rubriques, jours, problemes }
+  let verifFerme = false;
+  const SEMAINES_ECRAN = Math.max(1, parseInt(PARAMS.semaines, 10) || 2);
+  const VERIF = !!PARAMS.verif && PARAMS.verif !== "0";
+
+  // Colonne « Vege » : « x » ou case cochée = oui ; vide, FALSE, non, 0 = non.
+  const oui = v => !["", "false", "faux", "0", "non", "no"].includes(cle(v));
+
+  function charger(lignes) {
+    const iEntete = lignes.findIndex(l => cle(l[0]) === "date");
+    if (iEntete < 0) throw new Error("colonne « Date » introuvable");
+    const entete = lignes[iEntete];
+    const iPastille = entete.findIndex(c => /^(pastille|vege)/.test(cle(c)));
+    const iFerme = entete.findIndex(c => cle(c).startsWith("ferm"));
+    const rubriques = entete.map((nom, i) => ({ nom, i }))
+      .filter(c => c.i > 0 && c.nom && c.i !== iPastille && c.i !== iFerme);
+    if (!rubriques.length) throw new Error("aucune rubrique dans le tableau");
+    const parDate = new Map();
+    const problemes = [];
+    for (const l of lignes.slice(iEntete + 1)) {
+      const date = lireDate(l[0]);
+      if (!date || isNaN(date)) {
+        if (l[0]) problemes.push({ date: null, texte: `Date illisible : « ${l[0]} »` });
+        continue;
+      }
+      const plats = rubriques.map(r => l[r.i] || "");
+      const ferme = iFerme >= 0 ? (l[iFerme] || "") : "";
+      const vide = !ferme && plats.every(p => p === "");
+      const nom = `${NOMS_JOURS[date.getDay()]} ${dateCourte(date)}`;
+      if (!JOURS_SERVIS.includes(date.getDay())) {
+        if (!vide) problemes.push({ date, texte: `${nom} : jour sans repas, ligne ignorée` });
+        continue;
+      }
+      if (vide) continue;
+      if (parDate.has(date.getTime())) problemes.push({ date, texte: `${nom} : date en double, la dernière ligne est retenue` });
+      if (ferme && plats.some(p => p !== "")) problemes.push({ date, texte: `${nom} : « Fermeture » remplie, les plats sont ignorés` });
+      const manquants = rubriques.filter((r, k) => plats[k] === "").map(r => r.nom.toLowerCase());
+      if (!ferme && manquants.length) problemes.push({ date, texte: `${nom} : ${manquants.join(", ")} vide${manquants.length > 1 ? "s" : ""}` });
+      parDate.set(date.getTime(), { date, plats, ferme, pastille: iPastille >= 0 && oui(l[iPastille]) });
+    }
+    const jours = [...parDate.values()].sort((a, b) => a.date - b.date);
+    donnees = { rubriques: rubriques.map(r => r.nom), jours, problemes };
+  }
+
+  function semaines() {
+    if (!donnees) return [];
+    const lundi = lundiDeReference();
+    const parLundi = new Map();
+    for (const j of donnees.jours) {
+      const l = lundiDe(j.date).getTime();
+      if (l < lundi) continue;
+      if (!parLundi.has(l)) parLundi.set(l, []);
+      parLundi.get(l).push(j);
+    }
+    // Toujours une colonne par jour de service, même si la ligne manque (« Menu à venir »).
+    const ordre = JOURS_SERVIS.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+    return [...parLundi.keys()].sort((a, b) => a - b).map(l => {
+      const lun = new Date(l);
+      return { lundi: l, jours: ordre.map(d => {
+        const date = new Date(lun.getFullYear(), lun.getMonth(), lun.getDate() + (d + 6) % 7);
+        return parLundi.get(l).find(x => x.date.getTime() === date.getTime())
+          || { date, plats: [], pastille: false, ferme: "", absent: true };
+      }) };
+    });
+  }
+
+  const pages = () => (MODE_ECRAN ? Math.min(SEMAINES_ECRAN, semaines().length) : semaines().length);
+
+  // Jeudi ou vendredi, sans aucune ligne pour la semaine suivante : un rappel dans le coin de la grille.
+  function rappelNecessaire(liste) {
+    const auj = aujourdhui();
+    if (![4, 5].includes(auj.getDay()) || !liste.length) return false;
+    const lun = lundiDe(auj);
+    if (liste[0].lundi !== lun.getTime()) return false;
+    const suivant = new Date(lun.getFullYear(), lun.getMonth(), lun.getDate() + 7).getTime();
+    return !liste.some(s => s.lundi === suivant);
+  }
+
+  // Une seule taille pour toutes les cases : la plus grande qui convient à la plus chargée.
+  function ajusterTextes() {
+    const textes = [...document.querySelectorAll(".case .texte")];
+    const trop = () => textes.some(t => t.parentElement.scrollHeight > t.parentElement.clientHeight + 1);
+    let taille = 2.35;
+    textes.forEach(t => t.style.fontSize = taille + "em");
+    while (trop() && taille > 1.5) {
+      taille -= 0.05;
+      textes.forEach(t => t.style.fontSize = taille + "em");
+    }
+  }
+
+  function dessinerTelephone(grille, semaine) {
+    const auj = aujourdhui().getTime();
+    grille.innerHTML = semaine.map(j => {
+      const entete = `<h2>${NOMS_JOURS[j.date.getDay()]} ${dateCourte(j.date)}</h2>`;
+      let corps;
+      if (j.ferme) corps = `<p class="sans-repas"><b>${echapper(j.ferme)}</b>. Pas de repas</p>`;
+      else if (j.absent) corps = `<p class="sans-repas">Menu à venir</p>`;
+      else corps = "<dl>" + donnees.rubriques.map((nom, r) => {
+        const vege = cle(nom) === RUBRIQUE_PASTILLE && j.pastille ? " (végétarien)" : "";
+        return `<dt>${echapper(nom)}${vege}</dt><dd>${echapper(j.plats[r]) || "–"}</dd>`;
+      }).join("") + "</dl>";
+      return `<section class="carte-jour${j.date.getTime() === auj ? " aujourdhui" : ""}">${entete}${corps}</section>`;
+    }).join("");
+  }
+
+  function dessiner(grille, index) {
+    const liste = semaines();
+    if (!liste.length) {
+      grille.style.gridTemplateColumns = "1fr";
+      grille.appendChild(element("vide", "Le prochain menu sera bientôt disponible"));
+      return "";
+    }
+    const semaine = liste[index].jours;
+    const debut = semaine[0].date, fin = semaine[semaine.length - 1].date;
+    const libelle = `Du ${dateCourte(debut)} au ${dateCourte(fin)}/${fin.getFullYear()}`;
+    if (estTelephone()) { dessinerTelephone(grille, semaine); return libelle; }
+
+    const auj = aujourdhui().getTime();
+    grille.style.gridTemplateColumns = `0.8fr repeat(${semaine.length}, minmax(0, 1fr))`;
+    grille.style.setProperty("--fj", semaine.length >= 5 ? "2.05em" : "2.5em");
+    const nb = donnees.rubriques.length;
+    const placer = (el, ligne, colonne, etendue) => {
+      el.style.gridRow = etendue ? `${ligne} / span ${etendue}` : String(ligne);
+      el.style.gridColumn = String(colonne);
+      return el;
+    };
+    grille.appendChild(placer(index === 0 && rappelNecessaire(liste)
+      ? element("rappel", "Semaine prochaine :<br>menu bientôt disponible") : element("", ""), 1, 1));
+    semaine.forEach((j, c) => {
+      grille.appendChild(placer(element("jour" + (j.date.getTime() === auj ? " aujourdhui" : ""),
+        `${NOMS_JOURS[j.date.getDay()]} <small>${dateCourte(j.date)}</small>`), 1, c + 2));
+      if (j.ferme || j.absent) {
+        grille.appendChild(placer(element(j.absent && !j.ferme ? "ferme absent" : "ferme",
+          j.absent && !j.ferme ? `<div class="motif">Menu à venir</div>`
+            : `<div class="motif">${echapper(j.ferme)}</div><div class="mention">Pas de repas</div>`), 2, c + 2, nb));
+      }
+    });
+    donnees.rubriques.forEach((nom, r) => {
+      const sous = SOUS_TITRES[cle(nom)];
+      grille.appendChild(placer(element("case rubrique",
+        `<div class="titre">${echapper(nom)}</div>` + (sous ? `<div class="sous-titre">${echapper(sous)}</div>` : "")), r + 2, 1));
+      semaine.forEach((j, c) => {
+        if (j.ferme || j.absent) return;
+        const avecPastille = cle(nom) === RUBRIQUE_PASTILLE && j.pastille;
+        const texte = j.plats[r];
+        grille.appendChild(placer(element(avecPastille ? "case avec-pastille" : "case",
+          (texte ? `<div class="texte">${echapper(texte).replace(/(\p{L})-(\p{L})/gu, "$1\u2011$2")}</div>` : `<div class="texte rien">–</div>`)
+          + (avecPastille ? PASTILLE : "")), r + 2, c + 2));
+      });
+    });
+    ajusterTextes();
+    return libelle;
+  }
+
+  // Mode de contrôle (?verif=1), pour la cuisine : liste ce qui cloche dans le tableau.
+  function controle(boite, visible) {
+    if (!VERIF || verifFerme || !visible || !donnees) { boite.hidden = true; return; }
+    const lundiCourant = lundiDe(aujourdhui()).getTime();
+    const liste = donnees.problemes.filter(p => !p.date || lundiDe(p.date).getTime() >= lundiCourant).map(p => p.texte);
+    semaines().slice(0, 6).forEach(s => {
+      const manque = s.jours.filter(j => j.absent);
+      if (!manque.length) return;
+      liste.push(`Semaine du ${dateCourte(new Date(s.lundi))} : pas de menu pour ${manque.map(j => NOMS_JOURS[j.date.getDay()].toLowerCase()).join(", ")}`);
+    });
+    boite.innerHTML = `<h3>Contrôle du tableau</h3>`
+      + (liste.length ? `<ul>${liste.map(t => `<li>${echapper(t)}</li>`).join("")}</ul>` : `<p>Aucun problème détecté.</p>`)
+      + `<button type="button" id="verif-fermer">Fermer</button>`;
+    boite.hidden = false;
+    document.getElementById("verif-fermer").onclick = () => { verifFerme = true; boite.hidden = true; };
+  }
+
+  return { titre: "MENU DE LA SEMAINE", bandeau: "Repas sains &amp; équilibrés", charger, pages, dessiner, controle };
+})();
+
+/* =====================================================================
+   VUE « SUGGESTIONS »
+   ===================================================================== */
+
+const VueSuggestions = (() => {
+  let donnees = [];            // semaines { lundi, groupes[] }
+  let avertissement = "";
+  const SEMAINES_ECRAN = 2;
+  const COLONNES_MAX = 3, POIDS_TITRE = 5, POIDS_LIGNE = 3.7, LONGUEUR_NOTE = 40, NOTE_PAR_LIGNE = 64, POIDS_NOTE = 1.85;
+
+  // Comme lireDate, mais accepte aussi « 16-11 » ou « Semaine du 16-11 au 20-11 ».
+  function lireDateSouple(s) {
+    const stricte = lireDate(s);
+    if (stricte && !isNaN(stricte)) return stricte;
+    const m = /(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?/.exec(s || "");
+    if (!m) return null;
+    const jour = +m[1], mois = +m[2] - 1;
+    if (jour < 1 || jour > 31 || mois < 0 || mois > 11) return null;
+    const auj = aujourdhui();
+    if (m[3]) return new Date(+m[3] < 100 ? 2000 + +m[3] : +m[3], mois, jour);
+    const d = new Date(auj.getFullYear(), mois, jour);
+    return d.getTime() < auj.getTime() - 183 * JOUR_MS ? new Date(auj.getFullYear() + 1, mois, jour) : d;
+  }
+
+  function charger(lignes) {
+    const iEntete = lignes.findIndex(l => l.some(c => cle(c) === "nom"));
+    if (iEntete < 0) throw new Error("colonne « Nom » introuvable");
+    const entete = lignes[iEntete].map(cle);
+    const iSemaine = entete.findIndex(c => c === "date" || c === "semaine"), iRubrique = entete.indexOf("rubrique"), iNom = entete.indexOf("nom"), iPrix = entete.indexOf("prix");
+    const iNote = entete.findIndex(c => ["composition", "note", "description"].includes(c));
+    if (iSemaine < 0) throw new Error("colonne « Date » introuvable");
+    if (iPrix < 0) throw new Error("colonne « Prix » introuvable");
+    const parSemaine = new Map();
+    const problemes = [];
+    let lundi = null, rubrique = "";
+    for (const l of lignes.slice(iEntete + 1)) {
+      if (l[iSemaine]) {
+        const d = lireDateSouple(l[iSemaine]);
+        if (!d || isNaN(d)) { problemes.push(`date illisible « ${l[iSemaine]} »`); lundi = null; continue; }
+        lundi = lundiDe(d).getTime();
+        rubrique = "";
+      }
+      if (iRubrique >= 0 && l[iRubrique]) rubrique = l[iRubrique];
+      const nom = l[iNom] || "";
+      if (!nom) continue;
+      if (lundi === null) { problemes.push(`« ${nom} » sans date, ignoré`); continue; }
+      if (!parSemaine.has(lundi)) parSemaine.set(lundi, []);
+      const groupes = parSemaine.get(lundi);
+      let g = groupes.find(x => cle(x.titre) === cle(rubrique));
+      if (!g) { g = { titre: rubrique, lignes: [] }; groupes.push(g); }
+      g.lignes.push({ nom, prix: formaterPrix(l[iPrix] || ""), note: iNote >= 0 ? (l[iNote] || "") : "" });
+    }
+    avertissement = problemes.slice(0, 2).join(" ; ");
+    donnees = [...parSemaine.keys()].sort((a, b) => a - b).map(l => ({ lundi: l, groupes: parSemaine.get(l) }));
+  }
+
+  // La semaine en cours (le week-end, la suivante) et les suivantes. Jamais de semaine passée.
+  const semaines = () => { const lundi = lundiDeReference(); return donnees.filter(s => s.lundi >= lundi); };
+  const pages = () => (MODE_ECRAN ? Math.min(SEMAINES_ECRAN, semaines().length) : semaines().length);
+
+  const poidsLigne = l => POIDS_LIGNE + (l.note.length > LONGUEUR_NOTE ? Math.ceil(l.note.length / NOTE_PAR_LIGNE) * POIDS_NOTE : 0);
+  const poidsGroupe = g => (g.titre ? POIDS_TITRE : 0) + g.lignes.reduce((s, l) => s + poidsLigne(l), 0);
+
+  function repartir(groupes) {
+    const cols = Array.from({ length: Math.min(groupes.length, COLONNES_MAX) }, () => ({ groupes: [], poids: 0 }));
+    for (const g of groupes) {
+      const c = cols.reduce((a, b) => (b.poids < a.poids ? b : a));
+      c.groupes.push(g);
+      c.poids += poidsGroupe(g);
+    }
+    return cols.map(c => c.groupes);
+  }
+
+  function dessiner(zone, index) {
+    const liste = semaines();
+    if (!liste.length) {
+      zone.innerHTML = `<div class="vide">Les suggestions de la semaine seront bientôt disponibles</div>`;
+      return "";
+    }
+    const s = liste[index];
+    const lun = new Date(s.lundi), ven = new Date(lun.getFullYear(), lun.getMonth(), lun.getDate() + 4);
+    const colonnes = repartir(s.groupes);
+    if (!estTelephone()) zone.style.gridTemplateColumns = `repeat(${colonnes.length}, minmax(0, 1fr))`;
+    colonnes.forEach(groupesCol => {
+      const col = document.createElement("div");
+      col.className = "col";
+      col.innerHTML = groupesCol.map(g =>
+        `<section class="groupe">` + htmlTitre(g)
+        + g.lignes.map(x => `<div class="ligne"><span class="nom">${echapper(x.nom)}</span><span class="points"></span><span class="prix">${echapper(x.prix)}</span>`
+          + (x.note ? `<span class="detail">${echapper(x.note)}</span>` : "") + `</div>`).join("")
+        + `</section>`).join("");
+      zone.appendChild(col);
+    });
+    if (!estTelephone()) reduireColonnes(zone);
+    return `Du ${dateCourte(lun)} au ${dateCourte(ven)}/${ven.getFullYear()}`;
+  }
+
+  return { titre: "SUGGESTIONS DE LA SEMAINE", bandeau: "", charger, pages, dessiner, avertissement: () => avertissement };
+})();
+
+/* =====================================================================
+   VUE « CARTE »
+   ===================================================================== */
+
+const VueCarte = (() => {
+  let groupes = [];
+  const HAUTEUR_COLONNE = 42, POIDS_TITRE = 5, POIDS_LIGNE = 3.7, POIDS_LIGNE_LONGUE = 6.4, LONGUEUR_LONGUE = 32;
+  const LONGUEUR_NOTE = 40, NOTE_PAR_LIGNE = 64, POIDS_NOTE = 1.85;
+
+  // Colonnes Groupe, Nom, Prix, Note. Une cellule Groupe vide reprend le groupe précédent.
+  function charger(lignes) {
+    const iEntete = lignes.findIndex(l => l.some(c => cle(c) === "nom"));
+    if (iEntete < 0) throw new Error("colonne « Nom » introuvable");
+    const entete = lignes[iEntete].map(cle);
+    const iGroupe = entete.indexOf("groupe"), iNom = entete.indexOf("nom"), iPrix = entete.indexOf("prix"), iNote = entete.indexOf("note");
+    if (iPrix < 0) throw new Error("colonne « Prix » introuvable");
+    const liste = [];
+    let courant = null;
+    for (const l of lignes.slice(iEntete + 1)) {
+      const nom = l[iNom] || "";
+      if (!nom) continue;
+      const g = iGroupe >= 0 ? (l[iGroupe] || "") : "";
+      if (g || !courant) {
+        courant = liste.find(x => cle(x.titre) === cle(g));
+        if (!courant) { courant = { titre: g, lignes: [] }; liste.push(courant); }
+      }
+      courant.lignes.push({ nom, prix: formaterPrix(l[iPrix] || ""), note: iNote >= 0 ? (l[iNote] || "") : "" });
+    }
+    groupes = liste;
+  }
+
+  const poidsLigne = l => (l.nom.length > LONGUEUR_LONGUE ? POIDS_LIGNE_LONGUE : POIDS_LIGNE)
+    + (l.note.length > LONGUEUR_NOTE ? Math.ceil(l.note.length / NOTE_PAR_LIGNE) * POIDS_NOTE : 0);
+  const poidsGroupe = g => (g.titre ? POIDS_TITRE : 0) + g.lignes.reduce((s, l) => s + poidsLigne(l), 0);
+
+  // Un groupe plus haut qu'une colonne est coupé en morceaux ; le titre est répété avec « (suite) ».
+  function decouper(liste) {
+    const res = [];
+    for (const g of liste) {
+      const t = g.titre ? POIDS_TITRE : 0;
+      const total = g.lignes.reduce((s, l) => s + poidsLigne(l), 0);
+      let n = 1;
+      while ((total + n * t) / n > HAUTEUR_COLONNE) n++;
+      if (n === 1) { res.push(g); continue; }
+      const cible = total / n;
+      const morceaux = Array.from({ length: n }, (_, i) => ({ titre: i && g.titre ? g.titre + " (suite)" : g.titre, lignes: [] }));
+      let cumul = 0;
+      for (const l of g.lignes) {
+        const w = poidsLigne(l);
+        morceaux[Math.min(n - 1, Math.floor((cumul + w / 2) / cible))].lignes.push(l);
+        cumul += w;
+      }
+      res.push(...morceaux.filter(m => m.lignes.length));
+    }
+    return res;
+  }
+
+  function couper(liste) {
+    const w = liste.map(poidsGroupe);
+    let meilleur = { max: Infinity, coupe: 0 };
+    for (let c = 0; c <= liste.length; c++) {
+      const a = w.slice(0, c).reduce((s, x) => s + x, 0), b = w.slice(c).reduce((s, x) => s + x, 0);
+      if (Math.max(a, b) < meilleur.max) meilleur = { max: Math.max(a, b), coupe: c };
+    }
+    return meilleur;
+  }
+
+  // Au téléphone : une seule page, tous les groupes à la suite. Sinon : des pages de deux colonnes.
+  function paginer() {
+    if (estTelephone()) return groupes.length ? [[groupes]] : [];
+    const liste = [];
+    let page = [];
+    for (const g of decouper(groupes)) {
+      if (page.length && couper([...page, g]).max > HAUTEUR_COLONNE) { liste.push(page); page = []; }
+      page.push(g);
+    }
+    if (page.length) liste.push(page);
+    return liste.map(p => { const c = couper(p).coupe; return [p.slice(0, c), p.slice(c)]; });
+  }
+
+  function dessiner(zone, index) {
+    const liste = paginer();
+    if (!liste.length) { zone.innerHTML = `<div class="vide">La carte sera bientôt disponible</div>`; return ""; }
+    liste[index].forEach(groupesCol => {
+      const col = document.createElement("div");
+      col.className = "col";
+      col.innerHTML = groupesCol.map(g =>
+        `<section class="groupe">` + htmlTitre(g)
+        + g.lignes.map(x => x.note.length > LONGUEUR_NOTE
+          ? `<div class="ligne longue"><span class="nom">${echapper(x.nom)}</span><span class="points"></span><span class="prix">${echapper(x.prix)}</span>`
+            + `<span class="detail">${echapper(x.note)}</span></div>`
+          : `<div class="ligne"><span class="nom">${echapper(x.nom)}${x.note ? ` <span class="note">${echapper(x.note)}</span>` : ""}</span>`
+            + `<span class="points"></span><span class="prix">${echapper(x.prix)}</span></div>`).join("")
+        + `</section>`).join("");
+      zone.appendChild(col);
+    });
+    if (!estTelephone()) reduireColonnes(zone);
+    return "";
+  }
+
+  return { titre: "LA CARTE", bandeau: "Sandwichs, salades &amp; boissons", charger, pages: () => paginer().length, dessiner };
+})();
+
+/* =====================================================================
+   AFFICHAGE : une vue à la fois, sans jamais recharger la page
+   ===================================================================== */
+
+const VUES = { menu: VueMenu, suggestions: VueSuggestions, carte: VueCarte };
+// Sur l'écran ?page=ecran, les trois vues défilent ; sinon on reste sur la vue demandée.
+const SEQUENCE = cle(PARAMS.page) === "ecran" ? ["menu", "suggestions", "carte"] : null;
+const AVEC_ONGLETS = !MODE_ECRAN && PARAMS.onglets !== "0";
+
+let vue = VUES.hasOwnProperty(cle(PARAMS.page)) ? cle(PARAMS.page) : "menu";
+let index = vue === "menu" ? Math.max(0, cle(PARAMS.semaine) === "suivante" ? 1 : (parseInt(PARAMS.semaine, 10) || 0)) : 0;
+let chargee = false;        // vrai dès qu'une copie a été lue
+let panne = "";             // message quand la copie n'est pas lisible
+let derniereAction = Date.now();
+let telephone = estTelephone();
+
+const $ = id => document.getElementById(id);
+
+function dessiner() {
+  const v = VUES[vue];
+  const zone = $("grille");
+  telephone = estTelephone();
+  document.documentElement.classList.toggle("telephone", telephone);
+  document.body.classList.toggle("ecran", MODE_ECRAN);
+  $("titre").textContent = v.titre;
+  document.title = v.titre.charAt(0) + v.titre.slice(1).toLowerCase() + " · MESS";
+  $("semaine").className = vue === "carte" ? "carte" : "";
+  $("onglets").hidden = !AVEC_ONGLETS;
+  $("bandeau").innerHTML = v.bandeau;
+  $("bandeau").hidden = AVEC_ONGLETS || !v.bandeau;
+  $("onglets").querySelectorAll("button").forEach(b =>
+    b.dataset.vue === vue ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  $("pied-menu").hidden = vue !== "menu";
+  $("pied-simple").hidden = vue === "menu";
+
+  const nb = chargee ? v.pages() : 0;
+  if (chargee) index = Math.max(0, Math.min(index, nb - 1));
+  zone.className = vue;
+  zone.removeAttribute("style");
+  zone.innerHTML = "";
+  $("libelle").textContent = chargee ? v.dessiner(zone, index) : "";
+  $("prec").disabled = !chargee || index <= 0;
+  $("suiv").disabled = index >= nb - 1;
+  const points = (vue === "carte" || MODE_ECRAN) && nb > 1;
+  $("points").innerHTML = points ? Array.from({ length: nb }, (_, i) => `<i class="${i === index ? "on" : ""}"></i>`).join("") : "";
+  VueMenu.controle($("verif"), vue === "menu" && chargee);
+  signaler();
+  document.body.dataset.vue = vue;
+  document.body.dataset.page = String(index);
+}
+
+function signaler() {
+  const tableau = vue === "suggestions" && VueSuggestions.avertissement();
+  const message = panne || (tableau ? "Tableau : " + tableau : "");
+  $("etat").textContent = message;
+  $("etat").hidden = !message;
+}
+
+function aller(delta) { index = Math.max(0, index + delta); derniereAction = Date.now(); dessiner(); }
+$("prec").addEventListener("click", () => aller(-1));
+$("suiv").addEventListener("click", () => aller(1));
+$("onglets").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  vue = b.dataset.vue; index = 0; derniereAction = Date.now();
+  dessiner();
+});
+
+// Consultation : une page laissée ouverte 3 minutes sans toucher revient à la première.
+setInterval(() => {
+  if (!MODE_ECRAN && index > 0 && Date.now() - derniereAction > 3 * 60 * 1000) { index = 0; dessiner(); }
+}, 15000);
+
+// Page suivante de l'écran : dans la vue, sinon première page de la vue suivante qui a quelque chose à montrer.
+function suivante() {
+  if (index + 1 < VUES[vue].pages()) return { vue, index: index + 1 };
+  if (SEQUENCE) {
+    const depart = SEQUENCE.indexOf(vue);
+    for (let i = 1; i < SEQUENCE.length; i++) {
+      const autre = SEQUENCE[(depart + i) % SEQUENCE.length];
+      if (VUES[autre].pages() > 0) return { vue: autre, index: 0 };
+    }
+  }
+  return { vue, index: 0 };
+}
+
+if (MODE_ECRAN) {
+  setInterval(() => {
+    if (!chargee) return;
+    const cible = suivante();
+    if (cible.vue === vue && cible.index === index) return;
+    $("scene").style.opacity = 0;
+    setTimeout(() => { vue = cible.vue; index = cible.index; dessiner(); $("scene").style.opacity = 1; }, 450);
+  }, SECONDES_PAR_PAGE * 1000);
+}
+
+/* =====================================================================
+   LECTURE DE LA COPIE
+   ===================================================================== */
+
+const CLE_COPIE = "menuMessCopie2";
+let derniereCopie = null;
+let signature = "";
+
+// Une demande avec délai limite. Le « ?t= » évite de recevoir une ancienne copie gardée en réserve.
+async function demanderCopie() {
+  const abandon = new AbortController();
+  const minuterie = setTimeout(() => abandon.abort(), SECONDES_ATTENTE * 1000);
+  try {
+    const reponse = await fetch(`${FICHIER_MENU}?t=${Date.now()}`, { cache: "no-store", credentials: "same-origin", signal: abandon.signal });
+    if (!reponse.ok) throw new Error(`erreur ${reponse.status}`);
+    const copie = await reponse.json();
+    if (!copie || !Array.isArray(copie.menu)) throw new Error("copie illisible");
+    return copie;
+  } finally {
+    clearTimeout(minuterie);
+  }
+}
+
+async function chargerCopie() {
+  let derniere;
+  for (let essai = 1; essai <= ESSAIS; essai++) {
+    try { return await demanderCopie(); }
+    catch (e) {
+      derniere = e;
+      if (essai < ESSAIS) await new Promise(suite => setTimeout(suite, essai * 1000));
+    }
+  }
+  throw derniere;
+}
+
+function copieGardee() {
+  try {
+    const copie = JSON.parse(localStorage.getItem(CLE_COPIE));
+    return copie && Array.isArray(copie.menu) ? copie : null;
+  } catch (e) { return null; }
+}
+
+// Ne redessine que si la copie ou le jour a changé : pas de saut à chaque relecture.
+function montrer(copie) {
+  const nouvelle = JSON.stringify(copie) + aujourdhui().getTime();
+  if (nouvelle === signature) return;
+  VueMenu.charger(copie.menu);
+  // Un onglet Suggestions ou Carte illisible n'empêche pas d'afficher le menu.
+  for (const [nom, v] of [["suggestions", VueSuggestions], ["carte", VueCarte]]) {
+    try { v.charger(copie[nom] || []); } catch (e) { console.warn("Onglet non lu :", nom, e); }
+  }
+  signature = nouvelle;
+  chargee = true;
+  const d = new Date(copie.publieLe);
+  $("copie").textContent = copie.publieLe && !isNaN(d)
+    ? `Mis en ligne le ${dateCourte(d)} à ${deux(d.getHours())}:${deux(d.getMinutes())}` : "";
+  // Sur l'écran, si la vue en cours n'a rien à montrer, on passe tout de suite à la suivante.
+  if (SEQUENCE && !VUES[vue].pages()) ({ vue, index } = suivante());
+  dessiner();
+}
+
+let enCours = false;
+async function mettreAJour() {
+  if (enCours) return;
+  enCours = true;
+  try {
+    const copie = await chargerCopie();
+    montrer(copie);
+    derniereCopie = copie;
+    try { localStorage.setItem(CLE_COPIE, JSON.stringify(copie)); } catch (e) {}
+    panne = "";
+  } catch (erreur) {
+    // Réseau coupé ou copie illisible : on garde la dernière copie correcte.
+    const secours = derniereCopie || copieGardee();
+    let affiche = false;
+    if (secours) { try { montrer(secours); affiche = true; } catch (e) {} }
+    panne = affiche ? "Menu peut-être non à jour" : "Menu momentanément indisponible. Rechargez la page dans un instant.";
+    console.warn("Menu non lu :", erreur);
+  } finally {
+    enCours = false;
+    signaler();
+  }
+}
+
+window.addEventListener("resize", () => { if (chargee) dessiner(); });
+
+// La dernière copie vue s'affiche tout de suite, avant la réponse du serveur.
+dessiner();
+const dejaVue = copieGardee();
+if (dejaVue) { try { montrer(dejaVue); } catch (e) {} }
+mettreAJour();
+setInterval(mettreAJour, SECONDES_ENTRE_LECTURES * 1000);
+</script>
+</body>
+</html>
